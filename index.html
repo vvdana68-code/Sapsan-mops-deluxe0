@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Мопс на Сапсане</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+    #app {
+      position: relative;
+      width: 100%;
+      max-width: 960px;
+      aspect-ratio: 16 / 9;
+      background: #1e293b;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    /* Компактный верхний HUD */
+    .hud-top {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+    }
+    .hud-group {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(8px);
+      padding: 6px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      pointer-events: auto;
+    }
+    .stat { display: flex; flex-direction: column; }
+    .stat-label { font-size: 10px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; }
+    .stat-val { font-size: 15px; font-weight: 700; color: #fff; }
+    .bar-wrap { width: 85px; height: 6px; background: #334155; border-radius: 3px; overflow: hidden; margin-top: 3px; }
+    .bar-fill { height: 100%; width: 100%; transition: width 0.1s, background 0.2s; }
+    
+    /* Предупреждения о препятствиях */
+    #warning-banner {
+      position: absolute;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(220, 38, 38, 0.9);
+      color: #fff;
+      font-weight: 700;
+      font-size: 14px;
+      padding: 6px 16px;
+      border-radius: 999px;
+      display: none;
+      animation: pulse 0.5s infinite alternate;
+      box-shadow: 0 4px 15px rgba(220, 38, 38, 0.5);
+    }
+    @keyframes pulse { from { transform: translateX(-50%) scale(0.96); } to { transform: translateX(-50%) scale(1.04); } }
+
+    /* Компактная нижняя панель управления */
+    .hud-bottom {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(8px);
+      padding: 8px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .control-item { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+    input[type="range"] { width: 150px; accent-color: #38bdf8; cursor: pointer; }
+    select, button {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    button:hover { background: #334155; }
+    .btn-action { background: #0284c7; border-color: #38bdf8; }
+    .btn-action:hover { background: #0369a1; }
+    .btn-action:active { transform: scale(0.96); }
+
+    /* Модальные окна (Старт, Магазин, Проигрыш) */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(6px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      text-align: center;
+      z-index: 20;
+    }
+    .hidden { display: none !important; }
+    .modal-card {
+      background: #1e293b;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 16px;
+      padding: 24px;
+      max-width: 480px;
+      width: 100%;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+    }
+    h1 { font-size: 26px; margin-bottom: 8px; color: #38bdf8; }
+    p { font-size: 14px; color: #cbd5e1; margin-bottom: 16px; line-height: 1.5; }
+    .upgrade-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 18px;
+      text-align: left;
+    }
+    .upg-btn {
+      display: flex;
+      flex-direction: column;
+      padding: 10px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+    }
+    .upg-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .upg-title { font-size: 12px; font-weight: 700; color: #f8fafc; }
+    .upg-cost { font-size: 11px; color: #38bdf8; margin-top: 2px; }
+    .btn-primary {
+      background: #22c55e;
+      color: #052e16;
+      border: none;
+      font-size: 15px;
+      padding: 10px 24px;
+      border-radius: 10px;
+      width: 100%;
+    }
+    .btn-primary:hover { background: #16a34a; color: #fff; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <canvas id="gameCanvas" width="960" height="540"></canvas>
+
+  <!-- Верхний HUD -->
+  <div class="hud-top">
+    <div class="hud-group">
+      <div class="stat">
+        <span class="stat-label">Скорость</span>
+        <span class="stat-val" id="hud-speed">0 км/ч</span>
+      </div>
+      <div class="stat" style="margin-left: 10px;">
+        <span class="stat-label">Очки</span>
+        <span class="stat-val" id="hud-score" style="color:#4ade80;">0</span>
+      </div>
+      <div class="stat" style="margin-left: 10px;">
+        <span class="stat-label">Погода</span>
+        <span class="stat-val" id="hud-weather">Ясно</span>
+      </div>
+    </div>
+
+    <div class="hud-group">
+      <div class="stat">
+        <span class="stat-label">Сцепление лап</span>
+        <div class="bar-wrap"><div class="bar-fill" id="bar-grip" style="background:#22c55e;"></div></div>
+      </div>
+      <div class="stat" style="margin-left: 10px;">
+        <span class="stat-label">Равновесие</span>
+        <div class="bar-wrap"><div class="bar-fill" id="bar-balance" style="background:#38bdf8;"></div></div>
+      </div>
+      <button id="btn-pause" style="margin-left: 10px;">⏸</button>
+    </div>
+  </div>
+
+  <div id="warning-banner">⚠️ ВНИМАНИЕ!</div>
+
+  <!-- Нижняя панель -->
+  <div class="hud-bottom">
+    <div class="control-item">
+      <span>Тяга:</span>
+      <input type="range" id="speed-slider" min="0" max="250" value="60" />
+    </div>
+    <div class="control-item">
+      <button class="btn-action" id="btn-duck">⬇️ Пригнуться (S / ↓)</button>
+      <button id="btn-shop">🛒 Прокачка</button>
+    </div>
+    <div class="control-item">
+      <select id="time-select">
+        <option value="day">День</option>
+        <option value="evening">Вечер</option>
+        <option value="night">Ночь</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Стартовое меню -->
+  <div class="overlay" id="menu-start">
+    <div class="modal-card">
+      <h1>🚄 Мопс на Сапсане</h1>
+      <p>Удерживай мопса на крыше скоростного поезда! Разгоняйся плавно, следи за погодой, пригибайся под мостами и зарабатывай очки. При срыве с крыши списывается <b>30% очков</b>.</p>
+      <button class="btn-primary" id="btn-start-game">Начать заезд</button>
+    </div>
+  </div>
+
+  <!-- Меню прокачки -->
+  <div class="overlay hidden" id="menu-shop">
+    <div class="modal-card">
+      <h1>🛒 Прокачка</h1>
+      <p>Доступно очков: <b id="shop-score" style="color:#4ade80;">0</b></p>
+      <div class="upgrade-grid" id="upgrade-list"></div>
+      <button class="btn-primary" id="btn-close-shop">Продолжить</button>
+    </div>
+  </div>
+
+  <!-- Экран проигрыша -->
+  <div class="overlay hidden" id="menu-gameover">
+    <div class="modal-card">
+      <h1 style="color:#f87171;">💨 Мопса сдуло!</h1>
+      <p id="gameover-reason">Вы сорвались с крыши поезда.</p>
+      <p>Штраф за падение: <b id="gameover-penalty" style="color:#f87171;">-0</b> очков.<br>Осталось очков: <b id="gameover-left" style="color:#4ade80;">0</b></p>
+      <button class="btn-primary" id="btn-restart">Вернуться на крышу</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// Состояние игры
+const state = {
+  running: false,
+  paused: false,
+  score: 0,
+  targetSpeed: 60,
+  currentSpeed: 0,
+  timeOfDay: 'day',
+  weather: 'clear', // clear, rain, storm
+  weatherTimer: 0,
+  bgOffset: 0,
+  poleOffset: 0,
+  tieOffset: 0,
+  pug: {
+    grip: 100,
+    balance: 100,
+    ducking: false,
+    duckProgress: 0,
+    flying: false,
+    flyX: 0,
+    flyY: 0,
+    flyRot: 0
+  },
+  upgrades: {
+    strength: { name: 'Сила лап (сцепление)', level: 1, cost: 100 },
+    balance: { name: 'Баланс мопса', level: 1, cost: 100 },
+    duckSpeed: { name: 'Скорость пригибания', level: 1, cost: 100 },
+    trainAero: { name: 'Аэродинамика поезда', level: 1, cost: 150 }
+  },
+  obstacle: null,
+  obstacleTimer: 180
+};
+
+// Элементы интерфейса
+const slider = document.getElementById('speed-slider');
+const timeSelect = document.getElementById('time-select');
+const warningBanner = document.getElementById('warning-banner');
+
+// Управление
+slider.addEventListener('input', e => state.targetSpeed = Number(e.target.value));
+timeSelect.addEventListener('change', e => state.timeOfDay = e.target.value);
+
+const setDuck = (val) => { state.pug.ducking = val; };
+const btnDuck = document.getElementById('btn-duck');
+btnDuck.addEventListener('mousedown', () => setDuck(true));
+btnDuck.addEventListener('mouseup', () => setDuck(false));
+btnDuck.addEventListener('mouseleave', () => setDuck(false));
+btnDuck.addEventListener('touchstart', (e) => { e.preventDefault(); setDuck(true); });
+btnDuck.addEventListener('touchend', () => setDuck(false));
+
+window.addEventListener('keydown', e => {
